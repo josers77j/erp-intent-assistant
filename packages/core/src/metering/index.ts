@@ -1,1 +1,1 @@
-export const METERING_MODULE = 'metering' as const;
+export * from './usage-meter.js';

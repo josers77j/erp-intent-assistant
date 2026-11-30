@@ -30,8 +30,15 @@ erp-intent-assistant/
 └─ docs/
 ```
 
-## Planned Key Contracts
+## Implemented & Planned Key Contracts
 
-- `ActionSchema<TDraft>`: Declares action metadata, Spanish descriptions/labels, `sections` for partial editing, `FieldSpec` definitions, `ConditionalRule` quick questions, and a `zod` schema for final validation.
-- `ModelAdapter`: Accepts an `ExtractionRequest` (utterance + action catalog JSON schemas + optional active draft section metadata) and returns a `ModelExtraction` plus token usage metrics.
-- `AssistantTurn`: Discriminated union returned by the deterministic engine (`needs_choice`, `ambiguous`, `missing_fields`, `ready_to_confirm`, `query_result`, `forbidden`, `not_understood`).
+- **Schema (`packages/core/src/schema`):**
+  - `ActionSchema<TDraft>` (defined via `defineAction`), `FieldSpec<TDraft>` (with optional `requiredWhen(draft)`), `ConditionalRule<TDraft>` (`isPending(draft)`, `requiredFieldsFor(answer)`), and `SectionSpec` for partial draft editing.
+  - `ActionRegistry`: validates and registers schemas (`DuplicateActionError`, `UnknownActionError`, `InvalidActionSchemaError`), filters permitted actions via `listAllowed(tenant, user)`, and builds JSON-safe `ActionCatalogEntry[]` via `toCatalog()`.
+- **Access Policy (`packages/core/src/access`):**
+  - `checkAssistantAccess(tenant, user)`, `checkActionAccess(tenant, user, permission)`, and `assertActionAccess(...)` enforcing tenant plan (`PROMO_INCLUDED` vs `LOCKED`) and RBAC (`assistant.access` + module permissions), throwing `ForbiddenError` (`403`) with Spanish messages from `packages/core/src/i18n/es.ts`.
+- **Anonymous Metering (`packages/core/src/metering`):**
+  - `UsageMeter` (`record`, `list`, `summary`, `reset`) and `defaultCreditPolicy`, tracking only numeric/identifier fields (`requestKey`, `tenantId`, `actionId`, `inputTokens`, `outputTokens`, `credits`, `at`).
+- **Planned (Phases 3 & 6):**
+  - `ModelAdapter`: Accepts an `ExtractionRequest` (utterance + action catalog + optional active draft section metadata) and returns a `ModelExtraction` plus token usage metrics.
+  - `AssistantTurn`: Discriminated union returned by the deterministic engine (`needs_choice`, `ambiguous`, `missing_fields`, `ready_to_confirm`, `query_result`, `forbidden`, `not_understood`).

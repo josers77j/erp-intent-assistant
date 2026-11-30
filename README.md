@@ -43,10 +43,12 @@ pnpm test
 pnpm build
 ```
 
+For local development, the Angular app serves on `http://localhost:4300` (`pnpm --filter web start`) and the NestJS proxy listens on `http://localhost:3000` (`pnpm --filter api start:dev`).
+
 ## Roadmap (10 Phases)
 
-1. Monorepo skeleton, tooling, CI, and documentation (current)
-2. `core`: `ActionSchema` registry, `AccessPolicy`, `UsageMeter`, Spanish messages
+1. Monorepo skeleton, tooling, CI, and documentation (done)
+2. `core`: `ActionSchema` registry, `AccessPolicy`, `UsageMeter`, Spanish messages (done)
 3. `core/engine`: validation, deterministic date resolution, entity disambiguation, draft editing
 4. `adapter-mock`: offline rule-based extractor
 5. `demo-erp`: 5 in-memory ERP modules with seeded ambiguous cases
