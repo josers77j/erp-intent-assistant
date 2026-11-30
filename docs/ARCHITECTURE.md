@@ -45,13 +45,14 @@ erp-intent-assistant/
   - `disambiguation`: `resolveEntity`, `findMatchingKinds`, `resolveLineItems` (exact, prefix, and non-auto-resolving fuzzy matching).
   - `validation`: `isMissingValue`, `evaluateDraft` (conditional rules, `requiredWhen`, and Spanish Zod error mapping).
   - `drafts`: `coerceFieldValue`, `createDraft`, `applyPatch`, `clearFields`, `answerRule`, `buildDraftView` (immutable draft state & section-scoped editing).
-- **Model Contract (`packages/core/src/model`, Phase 4):**
-  - `ModelAdapter` (`extract(request, signal?)`), `ExtractionRequest`, `ExtractionResponse`, `modelExtractionSchema`, `parseModelExtraction` (`ModelOutputError`), and `estimateTokens`.
+- **Model Contract (`packages/core/src/model`, Phase 4 & 6):**
+  - `ModelAdapter` (`extract(request, signal?)`), `ExtractionRequest`, `ExtractionResponse`, `modelExtractionSchema`, `parseModelExtraction` (`ModelOutputError`), `estimateTokens`, `buildExtractionSystemPrompt`, and `normalizeWireExtraction`.
 - **Assistant Orchestrator (`packages/core/src/engine/assistant`, Phase 4):**
   - `AssistantEngine.handle(input, session, ctx)` orchestrates the deterministic turn pipeline: `checkAssistantAccess` -> allowed `catalog` -> `adapter.extract` -> `UsageMeter.record` -> `applyMentionsAndDates` -> `advanceSession` (`ambiguous`, `needs_choice`, `missing_fields`, `query_result`, `ready_to_confirm`, `executed`).
   - Quick replies (`choice`), manual edits (`edit`), confirmations (`confirm`), and `discard` never call the model or spend credits.
-- **Offline Mock Adapter (`packages/adapters/mock`, Phase 4):**
-  - `MockModelAdapter` extracts structured fields, entity mentions, and time expressions from configurable Spanish action and ambiguity rules without an API key.
+- **Model Adapters (`packages/adapters/*`, Phases 4 & 6):**
+  - `MockModelAdapter`: extracts structured fields, entity mentions, and time expressions from configurable Spanish action and ambiguity rules without an API key.
+  - `GeminiModelAdapter` (`gemini-2.5-flash-lite`, `thinkingBudget: 0`, `x-goog-api-key` header, `responseSchema`) and `OpenAICompatibleModelAdapter` (configurable `baseUrl` for OpenAI, Groq, or local Ollama with `json_schema` / `json_object`), both contract-tested offline via injected `fetchImpl`.
 - **Simulated In-Memory ERP (`packages/demo-erp`, Phase 5):**
   - `createDemoErp()` wires in-memory stores and permission-guarded services (`assertActionAccess` -> `403`) across 5 modules (`users`, `suppliers`, `sales`, `purchases`, `reports`), plus seeded ambiguous entities (`Ana Martínez` vs `Ana Distribuciones`, `FIL-001` vs `FIL-002`).
   - Exposes live `EntityProvider`, `ActionHandler`, `DEMO_ERP_MOCK_RULES`, `TabularReport` contract (`columns`, `rows`, `assumptions`, `summary`), and `exportReportToJson()`.

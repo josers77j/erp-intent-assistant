@@ -142,6 +142,10 @@ importers:
       '@erp-intent/core':
         specifier: workspace:*
         version: link:../../core
+    devDependencies:
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
 
   packages/adapters/mock:
     dependencies:
@@ -158,6 +162,10 @@ importers:
       '@erp-intent/core':
         specifier: workspace:*
         version: link:../../core
+    devDependencies:
+      zod:
+        specifier: ^4.1.0
+        version: 4.6.7
 
   packages/core:
     dependencies:
