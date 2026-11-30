@@ -125,6 +125,10 @@ export class ActionRegistry {
             label: field.label,
             required: field.required,
             enumValues: field.enumValues.map((option) => option.value),
+            enumOptions: field.enumValues.map((option) => ({
+              value: option.value,
+              label: option.label,
+            })),
           };
         }
         return {

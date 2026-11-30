@@ -85,6 +85,7 @@ export interface ActionCatalogFieldEntry {
   readonly label: string;
   readonly required: boolean;
   readonly enumValues?: readonly string[];
+  readonly enumOptions?: readonly EnumOption[];
 }
 
 export interface ActionCatalogEntry {

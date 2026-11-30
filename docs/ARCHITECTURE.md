@@ -45,5 +45,10 @@ erp-intent-assistant/
   - `disambiguation`: `resolveEntity`, `findMatchingKinds`, `resolveLineItems` (exact, prefix, and non-auto-resolving fuzzy matching).
   - `validation`: `isMissingValue`, `evaluateDraft` (conditional rules, `requiredWhen`, and Spanish Zod error mapping).
   - `drafts`: `coerceFieldValue`, `createDraft`, `applyPatch`, `clearFields`, `answerRule`, `buildDraftView` (immutable draft state & section-scoped editing).
-- **Planned (Phases 4 & 6):**
-  - `ModelAdapter` & `AssistantEngine`: Accepts an `ExtractionRequest` (utterance + action catalog + optional active draft section metadata) and orchestrates deterministic `AssistantTurn` responses (`needs_choice`, `ambiguous`, `missing_fields`, `ready_to_confirm`, `query_result`, `forbidden`, `not_understood`).
+- **Model Contract (`packages/core/src/model`, Phase 4):**
+  - `ModelAdapter` (`extract(request, signal?)`), `ExtractionRequest`, `ExtractionResponse`, `modelExtractionSchema`, `parseModelExtraction` (`ModelOutputError`), and `estimateTokens`.
+- **Assistant Orchestrator (`packages/core/src/engine/assistant`, Phase 4):**
+  - `AssistantEngine.handle(input, session, ctx)` orchestrates the deterministic turn pipeline: `checkAssistantAccess` -> allowed `catalog` -> `adapter.extract` -> `UsageMeter.record` -> `applyMentionsAndDates` -> `advanceSession` (`ambiguous`, `needs_choice`, `missing_fields`, `query_result`, `ready_to_confirm`, `executed`).
+  - Quick replies (`choice`), manual edits (`edit`), confirmations (`confirm`), and `discard` never call the model or spend credits.
+- **Offline Mock Adapter (`packages/adapters/mock`, Phase 4):**
+  - `MockModelAdapter` extracts structured fields, entity mentions, and time expressions from configurable Spanish action and ambiguity rules without an API key.

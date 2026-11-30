@@ -243,5 +243,44 @@ describe('ActionRegistry', () => {
     expect(rule).toBeDefined();
     expect(rule?.requiredFieldsFor(true)).toEqual(['nit', 'nrc']);
     expect(rule?.requiredFieldsFor(false)).toEqual([]);
+
+    const enumAction = defineAction({
+      id: 'enum.sample',
+      module: 'users',
+      kind: 'mutation',
+      requiredPermission: 'users.create',
+      description: 'Acción con enum.',
+      examples: [],
+      sections: [{ id: 'general', label: 'General' }],
+      fields: [
+        {
+          key: 'status',
+          label: 'Estado',
+          section: 'general',
+          type: 'enum',
+          required: true,
+          enumValues: [
+            { value: 'active', label: 'Activo' },
+            { value: 'inactive', label: 'Inactivo' },
+          ],
+        },
+      ],
+      draftSchema: z.object({ status: z.enum(['active', 'inactive']) }),
+    });
+    const enumRegistry = new ActionRegistry();
+    enumRegistry.register(enumAction);
+    const enumCatalog = enumRegistry.toCatalog(enumRegistry.list());
+    expect(JSON.parse(JSON.stringify(enumCatalog))).toEqual(enumCatalog);
+    expect(enumCatalog[0]?.fields[0]).toEqual({
+      key: 'status',
+      type: 'enum',
+      label: 'Estado',
+      required: true,
+      enumValues: ['active', 'inactive'],
+      enumOptions: [
+        { value: 'active', label: 'Activo' },
+        { value: 'inactive', label: 'Inactivo' },
+      ],
+    });
   });
 });

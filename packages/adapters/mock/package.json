@@ -20,5 +20,8 @@
   },
   "dependencies": {
     "@erp-intent/core": "workspace:*"
+  },
+  "devDependencies": {
+    "zod": "^4.1.0"
   }
 }
