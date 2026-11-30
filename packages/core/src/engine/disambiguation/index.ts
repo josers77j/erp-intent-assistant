@@ -1,1 +1,1 @@
-export const DISAMBIGUATION_MODULE = 'disambiguation' as const;
+export * from './resolve-entity.js';

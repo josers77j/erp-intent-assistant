@@ -1,1 +1,1 @@
-export const DATES_MODULE = 'dates' as const;
+export * from './resolve-period.js';

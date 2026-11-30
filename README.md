@@ -49,11 +49,11 @@ For local development, the Angular app serves on `http://localhost:4300` (`pnpm 
 
 1. Monorepo skeleton, tooling, CI, and documentation (done)
 2. `core`: `ActionSchema` registry, `AccessPolicy`, `UsageMeter`, Spanish messages (done)
-3. `core/engine`: validation, deterministic date resolution, entity disambiguation, draft editing
-4. `adapter-mock`: offline rule-based extractor
-5. `demo-erp`: 5 in-memory ERP modules with seeded ambiguous cases
+3. `core/engine`: validation, deterministic date resolution, entity disambiguation, draft editing (done)
+4. `adapter-mock` + `AssistantEngine` orchestrator (first end-to-end offline flow)
+5. `demo-erp`: 5 in-memory ERP modules with seeded ambiguous cases, tabular report contract (columns, rows, applied assumptions) + JSON export
 6. Real adapters: `adapter-gemini` and `adapter-openai-compatible` (contract-tested offline)
-7. `apps/web`: Angular 21 assistant chat, dynamic draft form, editable chips, Access Lab, metering panel
+7. `apps/web`: Angular 21 assistant chat, dynamic draft form, editable chips, Access Lab, metering panel, sanitized Markdown rendering for assistant messages; report download menu (Excel/PDF/JSON, user picks one or several, generated in-browser, lazy-loaded) via `@erp-intent/report-export` (`exceljs` + `jsPDF`/`jspdf-autotable`); composer textarea auto-grows up to 4 lines then scrolls, ⌘/Ctrl+Enter sends (Enter = newline)
 8. Optional voice input (Web Speech API with explicit privacy notice)
 9. `apps/api`: NestJS 11 stateless `POST /assistant/extract` proxy
 10. Final architecture/porting docs (`PORTING-TO-TREGRA.md`) and demo walkthrough

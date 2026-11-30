@@ -39,6 +39,11 @@ erp-intent-assistant/
   - `checkAssistantAccess(tenant, user)`, `checkActionAccess(tenant, user, permission)`, and `assertActionAccess(...)` enforcing tenant plan (`PROMO_INCLUDED` vs `LOCKED`) and RBAC (`assistant.access` + module permissions), throwing `ForbiddenError` (`403`) with Spanish messages from `packages/core/src/i18n/es.ts`.
 - **Anonymous Metering (`packages/core/src/metering`):**
   - `UsageMeter` (`record`, `list`, `summary`, `reset`) and `defaultCreditPolicy`, tracking only numeric/identifier fields (`requestKey`, `tenantId`, `actionId`, `inputTokens`, `outputTokens`, `credits`, `at`).
-- **Planned (Phases 3 & 6):**
-  - `ModelAdapter`: Accepts an `ExtractionRequest` (utterance + action catalog + optional active draft section metadata) and returns a `ModelExtraction` plus token usage metrics.
-  - `AssistantTurn`: Discriminated union returned by the deterministic engine (`needs_choice`, `ambiguous`, `missing_fields`, `ready_to_confirm`, `query_result`, `forbidden`, `not_understood`).
+- **Engine Building Blocks (`packages/core/src/engine`, Phase 3):**
+  - `shared/text`: `normalizeText`, `singularizeToken`, `tokenize`, `levenshtein`.
+  - `dates`: `resolvePeriod` (deterministic Spanish date/period parser using `luxon`, emitting editable assumptions and future-period warnings).
+  - `disambiguation`: `resolveEntity`, `findMatchingKinds`, `resolveLineItems` (exact, prefix, and non-auto-resolving fuzzy matching).
+  - `validation`: `isMissingValue`, `evaluateDraft` (conditional rules, `requiredWhen`, and Spanish Zod error mapping).
+  - `drafts`: `coerceFieldValue`, `createDraft`, `applyPatch`, `clearFields`, `answerRule`, `buildDraftView` (immutable draft state & section-scoped editing).
+- **Planned (Phases 4 & 6):**
+  - `ModelAdapter` & `AssistantEngine`: Accepts an `ExtractionRequest` (utterance + action catalog + optional active draft section metadata) and orchestrates deterministic `AssistantTurn` responses (`needs_choice`, `ambiguous`, `missing_fields`, `ready_to_confirm`, `query_result`, `forbidden`, `not_understood`).

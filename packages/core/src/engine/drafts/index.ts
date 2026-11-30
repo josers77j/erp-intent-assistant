@@ -1,1 +1,1 @@
-export const DRAFTS_MODULE = 'drafts' as const;
+export * from './drafts.js';
