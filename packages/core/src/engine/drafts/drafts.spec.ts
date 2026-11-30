@@ -7,6 +7,7 @@ import {
   buildDraftView,
   clearFields,
   createDraft,
+  formatDraftFieldValue,
 } from './index.js';
 
 describe('drafts management', () => {
@@ -101,5 +102,25 @@ describe('drafts management', () => {
     const taxpayerField = fiscal?.fields.find((f) => f.key === 'isTaxpayer');
     expect(taxpayerField?.missing).toBe(true);
     expect(taxpayerField?.required).toBe(true);
+  });
+
+  it('formats enum labels in Spanish and booleans cleanly via formatDraftFieldValue', () => {
+    const draft = createDraft(supplierCreateAction, {
+      name: 'Proveedor X',
+      status: 'active',
+      isTaxpayer: true,
+      email: 'ventas@x.com',
+    }).draft;
+
+    const view = buildDraftView(supplierCreateAction, draft);
+    const statusField = view.sections[0]?.fields.find((f) => f.key === 'status');
+    const taxpayerField = view.sections[1]?.fields.find((f) => f.key === 'isTaxpayer');
+
+    expect(statusField).toBeDefined();
+    expect(taxpayerField).toBeDefined();
+    if (statusField !== undefined && taxpayerField !== undefined) {
+      expect(formatDraftFieldValue(statusField)).toBe('Activo');
+      expect(formatDraftFieldValue(taxpayerField)).toBe('Sí');
+    }
   });
 });

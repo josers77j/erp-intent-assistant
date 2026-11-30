@@ -6,7 +6,14 @@ import {
   type ModelAdapter,
   type ModelExtraction,
 } from '@erp-intent/core';
-import { extractClauses, foldPhrase, foldText, hasWordOrPhrase } from './clauses.js';
+import {
+  extractClauses,
+  foldPhrase,
+  foldText,
+  hasDateOrPeriodCue,
+  hasFuzzyWordOrPhrase,
+  hasWordOrPhrase,
+} from './clauses.js';
 import type { MockActionRule, MockAdapterOptions, MockAmbiguityRule } from './rules.js';
 
 const EDIT_VERB_RE =
@@ -50,17 +57,10 @@ export class MockModelAdapter implements ModelAdapter {
         ? bestRuleMatch
         : undefined;
 
-    if (
-      request.activeDraft !== undefined &&
-      bestRuleMatch === undefined &&
-      EDIT_VERB_RE.test(folded)
-    ) {
+    if (request.activeDraft !== undefined && bestRuleMatch === undefined) {
       const activeEntry = catalogById.get(request.activeDraft.actionId);
       if (activeEntry !== undefined) {
         const activeRule = rulesByActionId.get(activeEntry.id);
-        const targetSection = activeEntry.sections.find((sectionId) =>
-          hasWordOrPhrase(folded, sectionId),
-        );
         const extracted = this.buildForEntry(
           request.utterance,
           source,
@@ -68,16 +68,25 @@ export class MockModelAdapter implements ModelAdapter {
           activeEntry,
           activeRule,
         );
-        return {
-          intent: 'edit_draft',
-          actionId: activeEntry.id,
-          fields: extracted.fields,
-          mentions: extracted.mentions,
-          ...(extracted.timeExpression !== undefined
-            ? { timeExpression: extracted.timeExpression }
-            : {}),
-          ...(targetSection !== undefined ? { targetSection } : {}),
-        };
+        const hasExtractedData =
+          Object.keys(extracted.fields).length > 0 ||
+          extracted.mentions.length > 0 ||
+          extracted.timeExpression !== undefined;
+        if (EDIT_VERB_RE.test(folded) || hasExtractedData) {
+          const targetSection = activeEntry.sections.find((sectionId) =>
+            hasWordOrPhrase(folded, sectionId),
+          );
+          return {
+            intent: 'edit_draft',
+            actionId: activeEntry.id,
+            fields: extracted.fields,
+            mentions: extracted.mentions,
+            ...(extracted.timeExpression !== undefined
+              ? { timeExpression: extracted.timeExpression }
+              : {}),
+            ...(targetSection !== undefined ? { targetSection } : {}),
+          };
+        }
       }
     }
 
@@ -112,7 +121,13 @@ export class MockModelAdapter implements ModelAdapter {
     }
 
     for (const ambRule of this.ambiguityRules) {
-      if (!ambRule.triggers.some((trigger) => hasWordOrPhrase(folded, trigger))) {
+      const exactMatch = ambRule.triggers.some((trigger) => hasWordOrPhrase(folded, trigger));
+      const flexMatch =
+        ambRule.resourceKeywords !== undefined &&
+        ambRule.resourceKeywords.some((kw) => hasFuzzyWordOrPhrase(folded, kw)) &&
+        (ambRule.actionVerbs === undefined ||
+          ambRule.actionVerbs.some((verb) => hasFuzzyWordOrPhrase(folded, verb)));
+      if (!exactMatch && !flexMatch) {
         continue;
       }
       const allowedCandidates = ambRule.candidateActionIds.filter((id) => catalogById.has(id));
@@ -157,14 +172,40 @@ export class MockModelAdapter implements ModelAdapter {
 
   private findBestRule(folded: string): MockActionRule | undefined {
     let bestRule: MockActionRule | undefined;
-    let bestTriggerLength = -1;
+    let bestScore = -1;
 
     for (const rule of this.rules) {
       for (const trigger of rule.triggers) {
         const foldedTrigger = foldPhrase(trigger);
-        if (foldedTrigger.length > bestTriggerLength && hasWordOrPhrase(folded, foldedTrigger)) {
-          bestTriggerLength = foldedTrigger.length;
+        const score = 100 + foldedTrigger.length;
+        if (score > bestScore && hasWordOrPhrase(folded, foldedTrigger)) {
+          bestScore = score;
           bestRule = rule;
+        }
+      }
+      if (rule.standaloneResources !== undefined) {
+        for (const resource of rule.standaloneResources) {
+          const foldedResource = foldPhrase(resource);
+          const score = 70 + foldedResource.length;
+          if (score > bestScore && hasFuzzyWordOrPhrase(folded, foldedResource)) {
+            bestScore = score;
+            bestRule = rule;
+          }
+        }
+      }
+      if (rule.resourceKeywords !== undefined) {
+        const hasVerb =
+          rule.actionVerbs === undefined ||
+          rule.actionVerbs.some((verb) => hasFuzzyWordOrPhrase(folded, verb));
+        if (hasVerb) {
+          for (const resource of rule.resourceKeywords) {
+            const foldedResource = foldPhrase(resource);
+            const score = 50 + foldedResource.length;
+            if (score > bestScore && hasFuzzyWordOrPhrase(folded, foldedResource)) {
+              bestScore = score;
+              bestRule = rule;
+            }
+          }
         }
       }
     }
@@ -236,7 +277,7 @@ export class MockModelAdapter implements ModelAdapter {
     }
 
     const hasDateRange = entry.fields.some((field) => field.type === 'dateRange');
-    return hasDateRange
+    return hasDateRange && hasDateOrPeriodCue(folded)
       ? { fields, mentions, timeExpression: utterance }
       : { fields, mentions };
   }

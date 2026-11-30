@@ -19,7 +19,14 @@ export const reportsSalesAction = defineAction<SalesReportDraft>({
   examples: ['necesito el reporte de ventas de mayo'],
   sections: [{ id: 'filters', label: 'Filtros' }],
   fields: [
-    { key: 'period', label: 'Período', section: 'filters', type: 'dateRange', required: true },
+    {
+      key: 'period',
+      label: 'Período',
+      section: 'filters',
+      type: 'dateRange',
+      required: true,
+      example: 'mayo 2026 o del 01/05/2026 al 31/05/2026',
+    },
   ],
   draftSchema: salesReportDraftSchema,
 });

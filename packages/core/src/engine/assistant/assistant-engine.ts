@@ -4,7 +4,7 @@ import {
   checkAssistantAccess,
 } from '../../access/access-policy.js';
 import { ForbiddenError } from '../../access/forbidden-error.js';
-import { messages } from '../../i18n/es.js';
+import { formatMessage, messages } from '../../i18n/es.js';
 import {
   ModelOutputError,
   parseModelExtraction,
@@ -19,6 +19,20 @@ import {
   createDraft,
 } from '../drafts/drafts.js';
 import { evaluateDraft } from '../validation/evaluate-draft.js';
+import { answerCapabilityQuery } from './capability-queries.js';
+import {
+  classifyUnknownUtterance,
+  formatRestrictedActionMessage,
+} from './fallback-classifier.js';
+import {
+  FAQ_ACTION_PREFIX,
+  buildUnresolvedDoubtTurn,
+  faqsToCatalogEntries,
+  filterAllowedFaqs,
+  handleDeterministicFaq,
+  looksLikeDoubtOrQuestion,
+  resolveFaqByCatalogId,
+} from './faq.js';
 import { appendLineItem, applyMentionsAndDates } from './mentions.js';
 import { createEmptySession } from './session.js';
 import { advanceSession } from './turns.js';
@@ -95,11 +109,49 @@ export class AssistantEngine {
       };
     }
 
+    const allowedFaqs = filterAllowedFaqs(this.deps.faqs ?? [], ctx.tenant, ctx.user);
+    const deterministicFaq = handleDeterministicFaq(utterance, session, allowedFaqs);
+    if (deterministicFaq !== null) {
+      return deterministicFaq;
+    }
+
+    const capabilityTurn = answerCapabilityQuery(
+      utterance,
+      this.deps.registry.list(),
+      allowedSchemas,
+    );
+    if (capabilityTurn !== null) {
+      return { turn: capabilityTurn, session };
+    }
+
+    if (ctx.tenant.quota !== undefined) {
+      const quota = this.deps.meter.quotaStatus(ctx.tenant.tenantId, ctx.tenant.quota);
+      if (quota.exceeded) {
+        const message =
+          quota.billingMode === 'FREE_TIER'
+            ? formatMessage(messages.quotaExceededFree, {
+                used: quota.usedCredits,
+                limit: quota.includedCredits,
+              })
+            : formatMessage(messages.quotaExceededPayg, {
+                used: quota.usedCredits,
+                limit: quota.maxCredits ?? quota.includedCredits,
+              });
+        return {
+          turn: { status: 'quota_exceeded', message, httpStatus: 429, quota },
+          session,
+        };
+      }
+    }
+
+    const isDoubt = allowedFaqs.length > 0 && looksLikeDoubtOrQuestion(utterance);
+    const effectiveCatalog = isDoubt ? [...catalog, ...faqsToCatalogEntries(allowedFaqs)] : catalog;
+
     const activeDraft = this.buildActiveDraftContext(session);
     const request =
       activeDraft !== undefined
-        ? { utterance, catalog, activeDraft, locale: 'es' as const }
-        : { utterance, catalog, locale: 'es' as const };
+        ? { utterance, catalog: effectiveCatalog, activeDraft, locale: 'es' as const }
+        : { utterance, catalog: effectiveCatalog, locale: 'es' as const };
 
     let response;
     try {
@@ -143,14 +195,52 @@ export class AssistantEngine {
     });
 
     if (extraction.intent === 'unknown') {
+      if (isDoubt) {
+        return {
+          turn: buildUnresolvedDoubtTurn(utterance, allowedFaqs),
+          session,
+        };
+      }
       return {
-        turn: { status: 'not_understood', message: messages.notUnderstood },
+        turn: classifyUnknownUtterance(utterance, this.deps.registry.list(), allowedSchemas),
         session,
       };
     }
 
     if (extraction.intent === 'edit_draft') {
       return this.applyEditExtraction(extraction, session, ctx);
+    }
+
+    if (
+      extraction.actionId !== undefined &&
+      extraction.actionId.startsWith(FAQ_ACTION_PREFIX)
+    ) {
+      const faqTurn = resolveFaqByCatalogId(extraction.actionId, allowedFaqs);
+      if (faqTurn !== null) {
+        return { turn: faqTurn, session };
+      }
+    }
+
+    if (
+      extraction.actionId === undefined &&
+      extraction.candidateActionIds !== undefined &&
+      extraction.candidateActionIds.some((id) => id.startsWith(FAQ_ACTION_PREFIX))
+    ) {
+      const faqSuggestions = extraction.candidateActionIds
+        .filter((id) => id.startsWith(FAQ_ACTION_PREFIX))
+        .map((id) => allowedFaqs.find((faq) => `${FAQ_ACTION_PREFIX}${faq.id}` === id))
+        .filter((faq): faq is NonNullable<typeof faq> => faq !== undefined)
+        .map((faq) => ({ value: faq.question, label: faq.question }));
+      if (faqSuggestions.length > 0) {
+        return {
+          turn: {
+            status: 'info',
+            message: '¿Te referías a alguna de estas dudas?',
+            suggestions: faqSuggestions,
+          },
+          session,
+        };
+      }
     }
 
     return this.startFromExtraction(extraction, session, ctx);
@@ -212,6 +302,20 @@ export class AssistantEngine {
 
       if (allowedCandidates.length === 1 && allowedCandidates[0] !== undefined) {
         targetActionId = allowedCandidates[0];
+      } else if (allowedCandidates.length === 0) {
+        for (const candidateId of extraction.candidateActionIds) {
+          const restrictedCandidate = this.deps.registry.get(candidateId);
+          if (restrictedCandidate !== undefined) {
+            return {
+              turn: {
+                status: 'forbidden',
+                message: formatRestrictedActionMessage(restrictedCandidate),
+                httpStatus: 403,
+              },
+              session,
+            };
+          }
+        }
       }
     }
 
@@ -233,7 +337,11 @@ export class AssistantEngine {
     const access = checkActionAccess(ctx.tenant, ctx.user, schema.requiredPermission);
     if (!access.allowed) {
       return {
-        turn: { status: 'forbidden', message: access.message, httpStatus: 403 },
+        turn: {
+          status: 'forbidden',
+          message: formatRestrictedActionMessage(schema),
+          httpStatus: 403,
+        },
         session,
       };
     }

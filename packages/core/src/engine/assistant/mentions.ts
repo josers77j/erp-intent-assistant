@@ -103,6 +103,9 @@ export function applyMentionsAndDates(
       if (period.status === 'resolved') {
         patch[field.key] = period.range;
         nextAssumptions = period.assumptions;
+      } else {
+        nextNotes.push(formatMessage(messages.invalidPeriod, { text: extraction.timeExpression }));
+        break;
       }
     }
   }

@@ -1,3 +1,5 @@
+import type { QuotaBillingMode, TenantQuota } from '../access/permissions.js';
+
 export interface UsageRecord {
   readonly requestKey: string;
   readonly tenantId: string;
@@ -43,10 +45,54 @@ export interface UsageSummary {
   readonly byAction: Readonly<Record<string, UsageActionSummary>>;
 }
 
+export interface QuotaStatus {
+  readonly billingMode: QuotaBillingMode;
+  readonly usedCredits: number;
+  readonly includedCredits: number;
+  readonly remainingIncludedCredits: number;
+  readonly overageCredits: number;
+  readonly maxCredits: number | null;
+  readonly percentUsed: number;
+  readonly estimatedOverageUsd: number;
+  readonly exceeded: boolean;
+}
+
+export function evaluateQuota(summary: UsageSummary, quota: TenantQuota): QuotaStatus {
+  const usedCredits = summary.credits;
+  const includedCredits = Math.max(0, quota.includedCredits);
+  const remainingIncludedCredits = Math.max(0, includedCredits - usedCredits);
+  const overageCredits = Math.max(0, usedCredits - includedCredits);
+  const maxCredits =
+    quota.billingMode === 'FREE_TIER' ? includedCredits : (quota.maxCredits ?? null);
+  const exceeded =
+    quota.billingMode === 'FREE_TIER'
+      ? usedCredits >= includedCredits
+      : quota.maxCredits !== undefined && usedCredits >= quota.maxCredits;
+  const denom = maxCredits ?? includedCredits;
+  const percentUsed = denom > 0 ? Math.min(100, Math.round((usedCredits / denom) * 100)) : 100;
+  const estimatedOverageUsd =
+    quota.billingMode === 'PAY_AS_YOU_GO'
+      ? Number((overageCredits * (quota.overageRateUsd ?? 0)).toFixed(4))
+      : 0;
+
+  return {
+    billingMode: quota.billingMode,
+    usedCredits,
+    includedCredits,
+    remainingIncludedCredits,
+    overageCredits,
+    maxCredits,
+    percentUsed,
+    estimatedOverageUsd,
+    exceeded,
+  };
+}
+
 export interface UsageMeterOptions {
   readonly creditPolicy?: CreditPolicy;
   readonly now?: () => number;
   readonly generateKey?: () => string;
+  readonly onRecord?: (record: UsageRecord) => void;
 }
 
 function assertNonNegativeInteger(value: number, label: string): void {
@@ -60,11 +106,15 @@ export class UsageMeter {
   private readonly creditPolicy: CreditPolicy;
   private readonly now: () => number;
   private readonly generateKey: () => string;
+  private readonly onRecord?: (record: UsageRecord) => void;
 
   constructor(options?: UsageMeterOptions) {
     this.creditPolicy = options?.creditPolicy ?? defaultCreditPolicy;
     this.now = options?.now ?? ((): number => Date.now());
     this.generateKey = options?.generateKey ?? ((): string => globalThis.crypto.randomUUID());
+    if (options?.onRecord !== undefined) {
+      this.onRecord = options.onRecord;
+    }
   }
 
   record(input: UsageInput): UsageRecord {
@@ -96,6 +146,7 @@ export class UsageMeter {
     });
 
     this.records.push(entry);
+    this.onRecord?.(entry);
     return entry;
   }
 
@@ -136,6 +187,10 @@ export class UsageMeter {
       credits,
       byAction,
     };
+  }
+
+  quotaStatus(tenantId: string, quota: TenantQuota): QuotaStatus {
+    return evaluateQuota(this.summary(tenantId), quota);
   }
 
   reset(): void {

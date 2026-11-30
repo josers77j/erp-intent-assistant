@@ -300,4 +300,45 @@ describe('OpenAICompatibleModelAdapter', () => {
       });
     }
   });
+
+  it('invokes default globalThis.fetch without binding this to the adapter instance', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async function (this: unknown): ReturnType<typeof fetch> {
+      if (this !== undefined && this !== globalThis) {
+        throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation");
+      }
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  intent: 'start_action',
+                  actionId: 'sales.create',
+                  fields: [],
+                  mentions: [{ field: 'customer', text: 'Ana' }],
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    };
+
+    try {
+      const adapter = new OpenAICompatibleModelAdapter({
+        baseUrl: 'http://localhost:11434/v1',
+        model: 'qwen2.5:7b',
+      });
+      const response = await adapter.extract({
+        utterance: 'orden de venta para Ana',
+        catalog,
+        locale: 'es',
+      });
+      expect(parseModelExtraction(response.extraction).intent).toBe('start_action');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

@@ -61,9 +61,28 @@ describe('evaluateDraft', () => {
 
     expect(invalidEmailEval.missingFields).toEqual([]);
     expect(invalidEmailEval.invalidFields).toEqual([
-      { field: 'email', message: messages.validationInvalidEmail },
+      {
+        field: 'email',
+        message: messages.validationInvalidEmail,
+        example: 'nombre@empresa.com',
+      },
     ]);
     expect(invalidEmailEval.isComplete).toBe(false);
+
+    const invalidEnumEval = evaluateDraft(supplierCreateAction, {
+      name: 'Proveedor X',
+      status: 'desconocido',
+      email: 'ventas@x.com',
+      isTaxpayer: false,
+    });
+    expect(invalidEnumEval.invalidFields).toEqual([
+      {
+        field: 'status',
+        message: messages.validationInvalidEnum,
+        example: 'Activo, Inactivo',
+      },
+    ]);
+    expect(invalidEnumEval.isComplete).toBe(false);
 
     const missingEmailEval = evaluateDraft(supplierCreateAction, {
       name: 'Proveedor X',

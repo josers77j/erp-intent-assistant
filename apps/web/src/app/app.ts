@@ -1,14 +1,24 @@
-import { Component, signal } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-import { PACKAGE_NAME } from '@erp-intent/core';
+import { Component, inject } from '@angular/core';
+import { ChatPanelComponent } from './assistant/chat-panel.component';
+import { HasPermissionDirective } from './core/has-permission.directive';
+import { AssistantSessionStore } from './core/session.store';
+import { DraftPanelComponent } from './draft-form/draft-panel.component';
+import { SidebarComponent } from './layout/sidebar.component';
+import { TopbarComponent } from './layout/topbar.component';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet],
+  standalone: true,
+  imports: [
+    TopbarComponent,
+    SidebarComponent,
+    ChatPanelComponent,
+    DraftPanelComponent,
+    HasPermissionDirective,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
 export class App {
-  protected readonly title = signal('Asistente de comandos ERP — en construcción');
-  protected readonly corePackage = signal(PACKAGE_NAME);
+  readonly store = inject(AssistantSessionStore);
 }

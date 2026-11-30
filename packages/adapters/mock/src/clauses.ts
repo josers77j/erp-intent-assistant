@@ -1,4 +1,4 @@
-import type { ActionCatalogEntry } from '@erp-intent/core';
+import { levenshtein, type ActionCatalogEntry } from '@erp-intent/core';
 import type { MockActionRule } from './rules.js';
 
 export interface FoldedText {
@@ -50,6 +50,31 @@ export function hasWordOrPhrase(foldedText: string, phrase: string): boolean {
   }
   const regex = new RegExp(`(?<![a-z0-9])${escapeRegex(foldedPhrase)}(?![a-z0-9])`);
   return regex.test(foldedText);
+}
+
+export function hasFuzzyWordOrPhrase(foldedText: string, phrase: string): boolean {
+  if (hasWordOrPhrase(foldedText, phrase)) {
+    return true;
+  }
+  const foldedPhrase = foldPhrase(phrase);
+  if (foldedPhrase.length < 5 || foldedPhrase.includes(' ')) {
+    return false;
+  }
+  const maxDistance = foldedPhrase.length >= 8 ? 2 : 1;
+  const tokens = foldedText.match(/[a-z0-9]+/g) ?? [];
+  return tokens.some(
+    (token) =>
+      token.length >= 5 &&
+      Math.abs(token.length - foldedPhrase.length) <= maxDistance &&
+      levenshtein(token, foldedPhrase) <= maxDistance,
+  );
+}
+
+const DATE_PERIOD_CUE_RE =
+  /\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|hoy|ayer|manana|semana|mes|meses|ano|anos|trimestre|bimestre|semestre|ultimo|ultima|ultimos|ultimas|pasado|pasada|actual|este|esta)\b|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b20\d{2}\b|\bdel?\s+\d{1,2}\b/;
+
+export function hasDateOrPeriodCue(foldedText: string): boolean {
+  return DATE_PERIOD_CUE_RE.test(foldedText);
 }
 
 function collectOccurrences(

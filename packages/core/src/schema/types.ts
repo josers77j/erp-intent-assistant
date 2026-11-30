@@ -53,6 +53,7 @@ export interface FieldSpec<TDraft extends DraftRecord> {
   readonly entity?: EntityKind;
   readonly enumValues?: readonly EnumOption[];
   readonly hint?: string;
+  readonly example?: string;
 }
 
 export interface ConditionalRule<TDraft extends DraftRecord> {

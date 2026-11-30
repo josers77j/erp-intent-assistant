@@ -19,6 +19,8 @@ import {
   type ActionHandler,
   type EngineContext,
   type EntityProvider,
+  type FaqEntry,
+  type SessionState,
 } from './index.js';
 
 type QueuedResult = { readonly kind: 'ok'; readonly response: ExtractionResponse } | { readonly kind: 'throw'; readonly error: Error };
@@ -84,7 +86,7 @@ const CTX: EngineContext = {
   zone: 'America/El_Salvador',
 };
 
-function createTestHarness(): {
+function createTestHarness(faqs?: readonly FaqEntry[]): {
   readonly engine: AssistantEngine;
   readonly adapter: FakeAdapter;
   readonly meter: UsageMeter;
@@ -105,6 +107,7 @@ function createTestHarness(): {
     entities: ENTITY_PROVIDER,
     meter,
     handler,
+    ...(faqs !== undefined ? { faqs } : {}),
   });
 
   return { engine, adapter, meter, handler };
@@ -407,5 +410,305 @@ describe('AssistantEngine', () => {
     const discarded = await engine.handle({ type: 'discard' }, turn1.session, CTX);
     expect(discarded.turn).toEqual({ status: 'discarded', message: messages.discarded });
     expect(discarded.session).toEqual(createEmptySession());
+  });
+
+  it('17-18. surfaces field examples alongside missing fields and warns on unrecognized time expressions', async () => {
+    const { engine, adapter } = createTestHarness();
+    adapter.enqueue({
+      intent: 'start_action',
+      actionId: 'suppliers.create',
+      fields: {
+        name: 'Proveedor Z',
+        email: 'correo-invalido',
+        isTaxpayer: false,
+      },
+      mentions: [],
+    });
+
+    const invalidAndMissingTurn = await engine.handle(
+      { type: 'text', text: 'crear proveedor Z correo correo-invalido' },
+      createEmptySession(),
+      CTX,
+    );
+    expect(invalidAndMissingTurn.turn.status).toBe('missing_fields');
+    expect(invalidAndMissingTurn.turn.message).toContain('Correo');
+    expect(invalidAndMissingTurn.turn.message).toContain('Ejemplo válido:');
+    expect(invalidAndMissingTurn.turn.message).toContain('nombre@empresa.com');
+    expect(invalidAndMissingTurn.turn.message).toContain('Estado');
+
+    adapter.enqueue({
+      intent: 'start_action',
+      actionId: 'reports.sales',
+      fields: {},
+      mentions: [],
+      timeExpression: 'del 1 al 31 de febrero',
+    });
+
+    const badPeriodTurn = await engine.handle(
+      { type: 'text', text: 'reporte del 1 al 31 de febrero' },
+      createEmptySession(),
+      CTX,
+    );
+    expect(badPeriodTurn.turn.status).toBe('missing_fields');
+    expect(badPeriodTurn.turn.message).toContain('del 1 al 31 de febrero');
+    expect(badPeriodTurn.turn.message).toContain('Ejemplo válido:');
+  });
+
+  it('19-21. distinguishes restricted ERP actions (403), unknown ERP operations (suggestions), and off-topic text', async () => {
+    const { engine, adapter } = createTestHarness();
+    const cashierCtx: EngineContext = {
+      ...CTX,
+      user: {
+        userId: 'carlos-caja',
+        permissions: ['assistant.access', 'sales.create', 'reports.view'],
+      },
+    };
+
+    adapter.enqueue({ intent: 'unknown', fields: {}, mentions: [] });
+    const restrictedTurn = await engine.handle(
+      { type: 'text', text: 'crear proveedor X' },
+      createEmptySession(),
+      cashierCtx,
+    );
+    expect(restrictedTurn.turn.status).toBe('forbidden');
+    if (restrictedTurn.turn.status === 'forbidden') {
+      expect(restrictedTurn.turn.httpStatus).toBe(403);
+      expect(restrictedTurn.turn.message).toContain('administrador');
+    }
+
+    adapter.enqueue({ intent: 'unknown', fields: {}, mentions: [] });
+    const unknownErpTurn = await engine.handle(
+      { type: 'text', text: 'crear factura para Ana' },
+      createEmptySession(),
+      cashierCtx,
+    );
+    expect(unknownErpTurn.turn.status).toBe('not_understood');
+    if (unknownErpTurn.turn.status === 'not_understood') {
+      expect(unknownErpTurn.turn.message).toContain('¿Te referías a otra cosa diferente?');
+      expect(unknownErpTurn.turn.suggestions).toBeDefined();
+      expect(unknownErpTurn.turn.suggestions?.map((s) => s.label)).toEqual([
+        salesCreateAction.description.replace(/\.$/, ''),
+        salesReportAction.description.replace(/\.$/, ''),
+      ]);
+    }
+
+    adapter.enqueue({ intent: 'unknown', fields: {}, mentions: [] });
+    const offTopicTurn = await engine.handle(
+      { type: 'text', text: 'cuéntame un chiste' },
+      createEmptySession(),
+      cashierCtx,
+    );
+    expect(offTopicTurn.turn.status).toBe('not_understood');
+    if (offTopicTurn.turn.status === 'not_understood') {
+      expect(offTopicTurn.turn.message).toContain('Solo puedo ayudarte con operaciones del ERP');
+      expect(offTopicTurn.turn.suggestions).toBeUndefined();
+    }
+  });
+
+  it('22-27. answers 0-credit capability, permission, and field-requirement questions without blocking or calling adapter', async () => {
+    const { engine, adapter, meter } = createTestHarness();
+    const cashierCtx: EngineContext = {
+      ...CTX,
+      user: {
+        userId: 'carlos-caja',
+        permissions: ['assistant.access', 'sales.create', 'reports.view'],
+      },
+    };
+
+    const reportsRes = await engine.handle(
+      { type: 'text', text: '¿qué reportes puedo hacer?' },
+      createEmptySession(),
+      cashierCtx,
+    );
+    expect(reportsRes.turn.status).toBe('info');
+    expect(reportsRes.turn.message).toContain('reporte');
+
+    const modulesRes = await engine.handle(
+      { type: 'text', text: '¿a qué módulos tengo acceso?' },
+      createEmptySession(),
+      cashierCtx,
+    );
+    expect(modulesRes.turn.status).toBe('info');
+    expect(modulesRes.turn.message).toContain('ventas');
+    expect(modulesRes.turn.message).toContain('reportes');
+
+    const deniedQuestion = await engine.handle(
+      { type: 'text', text: '¿puedo crear proveedores?' },
+      createEmptySession(),
+      cashierCtx,
+    );
+    expect(deniedQuestion.turn.status).toBe('info');
+    expect(deniedQuestion.turn.message).toContain('no tienes permiso');
+    expect(deniedQuestion.turn.message).toContain('administrador');
+
+    const allowedQuestion = await engine.handle(
+      { type: 'text', text: '¿puedo crear ventas?' },
+      createEmptySession(),
+      cashierCtx,
+    );
+    expect(allowedQuestion.turn.status).toBe('info');
+    expect(allowedQuestion.turn.message).toContain('Sí, tienes permiso');
+
+    const existingDraftSession: SessionState = {
+      ...createEmptySession(),
+      draft: { actionId: 'sales.create', values: { customer: 'cust-1' }, ruleAnswers: {} },
+    };
+    const adminFieldsRes = await engine.handle(
+      { type: 'text', text: '¿qué datos debo pasarte para crear un proveedor?' },
+      existingDraftSession,
+      CTX,
+    );
+    expect(adminFieldsRes.turn.status).toBe('info');
+    expect(adminFieldsRes.turn.message).toContain('Nombre');
+    expect(adminFieldsRes.turn.message).toContain('Estado');
+    expect(adminFieldsRes.turn.message).toContain('Correo');
+    expect(adminFieldsRes.turn.message).toContain('NIT');
+    expect(adminFieldsRes.turn.message).toContain('NRC');
+    expect(adminFieldsRes.session).toEqual(existingDraftSession);
+
+    const cashierFieldsRes = await engine.handle(
+      { type: 'text', text: '¿qué datos debo pasarte para crear un proveedor?' },
+      createEmptySession(),
+      cashierCtx,
+    );
+    expect(cashierFieldsRes.turn.status).toBe('info');
+    expect(cashierFieldsRes.turn.message).not.toContain('NIT');
+    expect(cashierFieldsRes.turn.message).not.toContain('NRC');
+
+    expect(adapter.calls).toBe(0);
+    expect(meter.summary().requests).toBe(0);
+  });
+
+  it('28-29. enforces FREE_TIER quota blocking (429) while allowing 0-credit info and PAY_AS_YOU_GO overages', async () => {
+    const { engine, adapter, meter } = createTestHarness();
+    const freeQuotaCtx: EngineContext = {
+      ...CTX,
+      tenant: {
+        tenantId: 'tenant-free',
+        plan: 'PROMO_INCLUDED',
+        quota: { billingMode: 'FREE_TIER', includedCredits: 2 },
+      },
+    };
+
+    meter.record({ tenantId: 'tenant-free', actionId: 'sales.create', inputTokens: 1500, outputTokens: 500 });
+
+    const exceededTurn = await engine.handle(
+      { type: 'text', text: 'crear proveedor X' },
+      createEmptySession(),
+      freeQuotaCtx,
+    );
+    expect(exceededTurn.turn.status).toBe('quota_exceeded');
+    if (exceededTurn.turn.status === 'quota_exceeded') {
+      expect(exceededTurn.turn.httpStatus).toBe(429);
+      expect(exceededTurn.turn.quota.exceeded).toBe(true);
+    }
+    expect(adapter.calls).toBe(0);
+
+    const infoStillWorks = await engine.handle(
+      { type: 'text', text: '¿qué reportes puedo hacer?' },
+      createEmptySession(),
+      freeQuotaCtx,
+    );
+    expect(infoStillWorks.turn.status).toBe('info');
+
+    const paygCtx: EngineContext = {
+      ...CTX,
+      tenant: {
+        tenantId: 'tenant-free',
+        plan: 'PROMO_INCLUDED',
+        quota: { billingMode: 'PAY_AS_YOU_GO', includedCredits: 2, overageRateUsd: 0.01 },
+      },
+    };
+    adapter.enqueue({
+      intent: 'start_action',
+      actionId: 'suppliers.create',
+      fields: { name: 'Proveedor Payg' },
+      mentions: [],
+    });
+
+    const paygTurn = await engine.handle(
+      { type: 'text', text: 'crear proveedor Payg' },
+      createEmptySession(),
+      paygCtx,
+    );
+    expect(paygTurn.turn.status).toBe('needs_choice');
+    expect(adapter.calls).toBe(1);
+    const finalStatus = meter.quotaStatus('tenant-free', {
+      billingMode: 'PAY_AS_YOU_GO',
+      includedCredits: 2,
+      overageRateUsd: 0.01,
+    });
+    expect(finalStatus.overageCredits).toBe(1);
+    expect(finalStatus.estimatedOverageUsd).toBe(0.01);
+  });
+
+  it('30-33. resolves hybrid FAQ doubts (0-credit menu/number/keyword, AI reformulation, and support fallback)', async () => {
+    const sampleFaqs: readonly FaqEntry[] = [
+      {
+        id: 'draft-confirm',
+        question: '¿Qué pasa después de confirmar un borrador?',
+        keywords: ['borrador', 'confirmar', 'cuando se guarda'],
+        answer: 'Se guarda solo al pulsar Confirmar y crear.',
+      },
+      {
+        id: 'report-download',
+        question: '¿Cómo descargo un reporte en Excel o PDF?',
+        keywords: ['descargar reporte', 'excel', 'pdf'],
+        requiredPermission: 'reports.view',
+        answer: 'Usa el botón Descargar debajo del resumen del reporte.',
+      },
+    ];
+    const { engine, adapter, meter } = createTestHarness(sampleFaqs);
+
+    const menuRes = await engine.handle(
+      { type: 'text', text: 'tengo una duda' },
+      createEmptySession(),
+      CTX,
+    );
+    expect(menuRes.turn.status).toBe('info');
+    expect(menuRes.turn.message).toContain('1. ¿Qué pasa después de confirmar un borrador?');
+    expect(menuRes.turn.message).toContain('2. ¿Cómo descargo un reporte en Excel o PDF?');
+
+    const numberRes = await engine.handle({ type: 'text', text: '1' }, menuRes.session, CTX);
+    expect(numberRes.turn.status).toBe('info');
+    expect(numberRes.turn.message).toContain('Se guarda solo al pulsar Confirmar y crear.');
+
+    const directRes = await engine.handle(
+      { type: 'text', text: 'cómo descargo reporte excel' },
+      createEmptySession(),
+      CTX,
+    );
+    expect(directRes.turn.status).toBe('info');
+    expect(directRes.turn.message).toContain('Usa el botón Descargar');
+    expect(adapter.calls).toBe(0);
+    expect(meter.summary().requests).toBe(0);
+
+    adapter.enqueue({
+      intent: 'start_action',
+      actionId: 'faq.report-download',
+      fields: {},
+      mentions: [],
+    });
+    const aiReformulated = await engine.handle(
+      { type: 'text', text: 'explicame dónde saco el archivo del informe mensual?' },
+      createEmptySession(),
+      CTX,
+    );
+    expect(adapter.calls).toBe(1);
+    expect(aiReformulated.turn.status).toBe('info');
+    expect(aiReformulated.turn.message).toContain('Usa el botón Descargar');
+
+    adapter.enqueue({ intent: 'unknown', fields: {}, mentions: [] });
+    const unresolvedDoubt = await engine.handle(
+      { type: 'text', text: '¿cómo conecto una impresora térmica Bluetooth?' },
+      createEmptySession(),
+      CTX,
+    );
+    expect(unresolvedDoubt.turn.status).toBe('info');
+    expect(unresolvedDoubt.turn.message).toContain('reformular tu pregunta');
+    expect(unresolvedDoubt.turn.message).toContain('equipo de soporte técnico');
+    if (unresolvedDoubt.turn.status === 'info') {
+      expect(unresolvedDoubt.turn.suggestions?.length).toBeGreaterThan(0);
+    }
   });
 });

@@ -18,8 +18,22 @@ export const usersCreateAction = defineAction<UserDraft>({
   examples: ['crea el usuario Carlos López correo carlos@demo.test rol caja'],
   sections: [{ id: 'general', label: 'Datos del usuario' }],
   fields: [
-    { key: 'name', label: 'Nombre', section: 'general', type: 'string', required: true },
-    { key: 'email', label: 'Correo', section: 'general', type: 'email', required: true },
+    {
+      key: 'name',
+      label: 'Nombre',
+      section: 'general',
+      type: 'string',
+      required: true,
+      example: 'Carlos López',
+    },
+    {
+      key: 'email',
+      label: 'Correo',
+      section: 'general',
+      type: 'email',
+      required: true,
+      example: 'carlos@empresa.com',
+    },
     {
       key: 'role',
       label: 'Rol',

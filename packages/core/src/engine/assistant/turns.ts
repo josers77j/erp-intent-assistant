@@ -7,6 +7,12 @@ import { evaluateDraft } from '../validation/evaluate-draft.js';
 import { createEmptySession } from './session.js';
 import type { ActionHandler, EngineContext, EngineResult, SessionState } from './types.js';
 
+function formatInvalidIssue(label: string, message: string, example?: string): string {
+  return example !== undefined
+    ? `${label} (${message} Ejemplo válido: ${example})`
+    : `${label} (${message})`;
+}
+
 function prefixNotes(message: string, notes: readonly string[]): string {
   if (notes.length === 0) {
     return message;
@@ -80,40 +86,24 @@ export async function advanceSession(
 
   const labelByKey = new Map(schema.fields.map((field) => [field.key, field.label]));
 
-  if (evaluation.missingFields.length > 0) {
-    const missingLabels = evaluation.missingFields.map((key) => labelByKey.get(key) ?? key);
-    const msg = prefixNotes(
-      formatMessage(messages.missingFields, { fields: missingLabels.join(', ') }),
-      session.notes,
-    );
+  if (evaluation.missingFields.length > 0 || evaluation.invalidFields.length > 0) {
+    const parts: string[] = [];
+    if (evaluation.invalidFields.length > 0) {
+      const invalidLabels = evaluation.invalidFields.map((issue) =>
+        formatInvalidIssue(labelByKey.get(issue.field) ?? issue.field, issue.message, issue.example),
+      );
+      parts.push(formatMessage(messages.invalidFields, { fields: invalidLabels.join('; ') }));
+    }
+    if (evaluation.missingFields.length > 0) {
+      const missingLabels = evaluation.missingFields.map((key) => labelByKey.get(key) ?? key);
+      parts.push(formatMessage(messages.missingFields, { fields: missingLabels.join(', ') }));
+    }
+    const msg = prefixNotes(parts.join(' '), session.notes);
     return {
       turn: {
         status: 'missing_fields',
         message: msg,
         missingFields: evaluation.missingFields,
-        draft: buildDraftView(schema, draft),
-      },
-      session: {
-        ...session,
-        pending: null,
-        notes: [],
-      },
-    };
-  }
-
-  if (evaluation.invalidFields.length > 0) {
-    const invalidLabels = evaluation.invalidFields.map(
-      (issue) => `${labelByKey.get(issue.field) ?? issue.field} (${issue.message})`,
-    );
-    const msg = prefixNotes(
-      formatMessage(messages.invalidFields, { fields: invalidLabels.join(', ') }),
-      session.notes,
-    );
-    return {
-      turn: {
-        status: 'missing_fields',
-        message: msg,
-        missingFields: [],
         draft: buildDraftView(schema, draft),
       },
       session: {

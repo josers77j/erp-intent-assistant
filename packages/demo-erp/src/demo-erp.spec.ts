@@ -144,7 +144,8 @@ describe('demo-erp + AssistantEngine + MockModelAdapter integration', () => {
       createEmptySession(),
       restrictedCtx,
     );
-    expect(filteredOutRes.turn.status).toBe('not_understood');
+    expect(filteredOutRes.turn).toMatchObject({ status: 'forbidden', httpStatus: 403 });
+    expect(filteredOutRes.turn.message).toContain('administrador');
 
     expect(() =>
       erp.services.users.create(restrictedCtx, {
@@ -154,5 +155,31 @@ describe('demo-erp + AssistantEngine + MockModelAdapter integration', () => {
       }),
     ).toThrow(ForbiddenError);
     expect(erp.services.users.list()).toHaveLength(3);
+  });
+
+  it('understands flexible report phrasing, multi-turn period replies, and typo-tolerant natural language', async () => {
+    const { engine } = createAssistantHarness();
+
+    const step1 = await engine.handle(
+      { type: 'text', text: 'quiero generar un reporte' },
+      createEmptySession(),
+      CTX,
+    );
+    expect(step1.turn.status).toBe('missing_fields');
+    expect(step1.turn.message).toContain('Período');
+    expect(step1.turn.message).not.toContain('No reconocí el período');
+
+    const step2 = await engine.handle({ type: 'text', text: 'mayo' }, step1.session, CTX);
+    expect(step2.turn.status).toBe('query_result');
+
+    const typoSupplier = await engine.handle(
+      { type: 'text', text: 'hola, quiero generar un proovedor' },
+      createEmptySession(),
+      CTX,
+    );
+    expect(typoSupplier.turn.status).toBe('needs_choice');
+    if (typoSupplier.turn.status === 'needs_choice') {
+      expect(typoSupplier.turn.draft?.actionId).toBe('suppliers.create');
+    }
   });
 });

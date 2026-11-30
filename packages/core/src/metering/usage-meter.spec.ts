@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { UsageMeter, defaultCreditPolicy } from './index.js';
+import { UsageMeter, defaultCreditPolicy, type UsageRecord } from './index.js';
 
 describe('UsageMeter', () => {
   it('records numeric metrics using injected clock and key generator', () => {
@@ -134,5 +134,61 @@ describe('UsageMeter', () => {
 
     meter.reset();
     expect(meter.list()).toHaveLength(0);
+  });
+
+  it('invokes onRecord hook and evaluates FREE_TIER and PAY_AS_YOU_GO quotas', () => {
+    const events: UsageRecord[] = [];
+    const meter = new UsageMeter({
+      now: () => 1000,
+      generateKey: () => 'req-hook',
+      onRecord: (record) => {
+        events.push(record);
+      },
+    });
+
+    meter.record({
+      tenantId: 'tenant-1',
+      actionId: 'suppliers.create',
+      inputTokens: 1200,
+      outputTokens: 300,
+    });
+    expect(events).toHaveLength(1);
+    expect(events[0]?.credits).toBe(2);
+
+    const freeAtHalf = meter.quotaStatus('tenant-1', {
+      billingMode: 'FREE_TIER',
+      includedCredits: 4,
+    });
+    expect(freeAtHalf.exceeded).toBe(false);
+    expect(freeAtHalf.remainingIncludedCredits).toBe(2);
+    expect(freeAtHalf.percentUsed).toBe(50);
+
+    meter.record({
+      tenantId: 'tenant-1',
+      actionId: 'sales.create',
+      inputTokens: 1500,
+      outputTokens: 500,
+    });
+    const freeExceeded = meter.quotaStatus('tenant-1', {
+      billingMode: 'FREE_TIER',
+      includedCredits: 4,
+    });
+    expect(freeExceeded.exceeded).toBe(true);
+    expect(freeExceeded.percentUsed).toBe(100);
+
+    meter.record({
+      tenantId: 'tenant-1',
+      actionId: 'reports.sales',
+      inputTokens: 800,
+      outputTokens: 100,
+    });
+    const payg = meter.quotaStatus('tenant-1', {
+      billingMode: 'PAY_AS_YOU_GO',
+      includedCredits: 4,
+      overageRateUsd: 0.02,
+    });
+    expect(payg.exceeded).toBe(false);
+    expect(payg.overageCredits).toBe(1);
+    expect(payg.estimatedOverageUsd).toBe(0.02);
   });
 });

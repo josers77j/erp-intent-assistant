@@ -2,6 +2,7 @@ import { DateTime } from 'luxon';
 import type {
   AnyActionSchema,
   DraftRecord,
+  EnumOption,
   FieldSpec,
   FieldType,
   QuickValue,
@@ -29,6 +30,8 @@ export interface DraftFieldView {
   readonly required: boolean;
   readonly missing: boolean;
   readonly issue: string | null;
+  readonly example?: string;
+  readonly enumValues?: readonly EnumOption[];
 }
 
 export interface DraftSectionView {
@@ -298,6 +301,8 @@ export function buildDraftView(schema: AnyActionSchema, draft: DraftState): Draf
         required: requiredSet.has(field.key),
         missing: missingSet.has(field.key),
         issue: issueByField.get(field.key) ?? null,
+        ...(field.example !== undefined ? { example: field.example } : {}),
+        ...(field.enumValues !== undefined ? { enumValues: field.enumValues } : {}),
       }));
 
     const complete = fields.every((field) => !field.missing && field.issue === null);
@@ -314,4 +319,23 @@ export function buildDraftView(schema: AnyActionSchema, draft: DraftState): Draf
     sections,
     evaluation,
   };
+}
+
+export function formatDraftFieldValue(field: DraftFieldView): string {
+  if (field.value === undefined || field.value === null || field.value === '') {
+    return '—';
+  }
+  if (typeof field.value === 'boolean') {
+    return field.value ? 'Sí' : 'No';
+  }
+  if (Array.isArray(field.value)) {
+    return `${field.value.length} línea(s)`;
+  }
+  if (field.type === 'enum' && field.enumValues !== undefined) {
+    const match = field.enumValues.find((option) => option.value === String(field.value));
+    if (match !== undefined) {
+      return match.label;
+    }
+  }
+  return String(field.value);
 }

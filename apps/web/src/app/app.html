@@ -1,5 +1,28 @@
-<main>
-  <h1>{{ title() }}</h1>
-  <p>Núcleo cargado: {{ corePackage() }}</p>
-</main>
-<router-outlet />
+<div class="shell">
+  <app-topbar />
+
+  <div class="workspace">
+    <app-sidebar />
+
+    <main class="center-pane">
+      <app-chat-panel *appHasPermission="'assistant.access'" />
+
+      @if (!store.canUseAssistant()) {
+        <section class="locked-notice" aria-live="polite">
+          <div class="locked-card">
+            <h2>Asistente no disponible</h2>
+            @if (store.accessDeniedMessage(); as deniedMsg) {
+              <p>{{ deniedMsg }}</p>
+            }
+            <p class="locked-hint">
+              Cambia el plan de empresa a <strong>PROMO_INCLUDED</strong> o asigna el permiso
+              <strong>assistant.access</strong> en el Access Lab superior para habilitar el chat.
+            </p>
+          </div>
+        </section>
+      }
+    </main>
+
+    <app-draft-panel />
+  </div>
+</div>

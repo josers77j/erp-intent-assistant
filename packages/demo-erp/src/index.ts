@@ -8,4 +8,5 @@ export * from './purchases/index.js';
 export * from './sales/index.js';
 export * from './reports/index.js';
 export * from './mock-rules.js';
+export * from './faqs.js';
 export * from './demo-erp.js';

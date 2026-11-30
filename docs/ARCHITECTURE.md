@@ -56,3 +56,7 @@ erp-intent-assistant/
 - **Simulated In-Memory ERP (`packages/demo-erp`, Phase 5):**
   - `createDemoErp()` wires in-memory stores and permission-guarded services (`assertActionAccess` -> `403`) across 5 modules (`users`, `suppliers`, `sales`, `purchases`, `reports`), plus seeded ambiguous entities (`Ana Martínez` vs `Ana Distribuciones`, `FIL-001` vs `FIL-002`).
   - Exposes live `EntityProvider`, `ActionHandler`, `DEMO_ERP_MOCK_RULES`, `TabularReport` contract (`columns`, `rows`, `assumptions`, `summary`), and `exportReportToJson()`.
+- **Lazy Report Export (`packages/report-export`, Phase 7):**
+  - Framework-agnostic exporter (`exportReportFile`, `exportReportFiles`) supporting `.xlsx` (`exceljs`), `.pdf` (`jsPDF` + `jspdf-autotable`), and `.json` with applied assumptions embedded in every format.
+- **Interactive Demo UI (`apps/web`, Phase 7):**
+  - Angular 21 (standalone, zoneless, signals) 3-column workspace: volatile `AssistantSessionStore`, `*appHasPermission` structural directive, sanitized `MarkdownPipe` (`marked` + `DomSanitizer`), `TopbarComponent` (Access Lab + adapter/BYOK selector + anonymous metering), `SidebarComponent`, `ChatPanelComponent` (editable assumption chips, multi-format lazy-loaded download menu, auto-growing composer), and `DraftPanelComponent` (section-scoped editing + live ERP tables).

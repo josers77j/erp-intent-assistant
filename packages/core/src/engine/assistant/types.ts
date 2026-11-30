@@ -1,11 +1,19 @@
-import type { TenantContext, UserContext } from '../../access/permissions.js';
-import type { UsageMeter } from '../../metering/usage-meter.js';
+import type { Permission, TenantContext, UserContext } from '../../access/permissions.js';
+import type { QuotaStatus, UsageMeter } from '../../metering/usage-meter.js';
 import type { ModelAdapter, ModelExtraction } from '../../model/index.js';
 import type { ActionRegistry } from '../../schema/action-registry.js';
 import type { EntityKind, QuickOption, QuickValue } from '../../schema/types.js';
 import type { Assumption } from '../dates/resolve-period.js';
 import type { EntityCandidate, EntityRecord } from '../disambiguation/resolve-entity.js';
 import type { DraftState, DraftView } from '../drafts/drafts.js';
+
+export interface FaqEntry {
+  readonly id: string;
+  readonly question: string;
+  readonly keywords: readonly string[];
+  readonly answer: string;
+  readonly requiredPermission?: Permission;
+}
 
 export interface EngineContext {
   readonly tenant: TenantContext;
@@ -32,6 +40,7 @@ export interface AssistantEngineDeps {
   readonly entities: EntityProvider;
   readonly meter: UsageMeter;
   readonly handler: ActionHandler;
+  readonly faqs?: readonly FaqEntry[];
 }
 
 export interface PendingEntity {
@@ -56,6 +65,7 @@ export interface SessionState {
   readonly entityQueue: readonly PendingEntity[];
   readonly assumptions: readonly Assumption[];
   readonly notes: readonly string[];
+  readonly faqMenuIds?: readonly string[];
 }
 
 export type UserInput =
@@ -111,7 +121,22 @@ export type AssistantTurn =
       readonly message: string;
       readonly httpStatus: 403;
     }
-  | { readonly status: 'not_understood'; readonly message: string }
+  | {
+      readonly status: 'quota_exceeded';
+      readonly message: string;
+      readonly httpStatus: 429;
+      readonly quota: QuotaStatus;
+    }
+  | {
+      readonly status: 'not_understood';
+      readonly message: string;
+      readonly suggestions?: readonly QuickOption[];
+    }
+  | {
+      readonly status: 'info';
+      readonly message: string;
+      readonly suggestions?: readonly QuickOption[];
+    }
   | { readonly status: 'discarded'; readonly message: string };
 
 export interface EngineResult {

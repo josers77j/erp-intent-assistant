@@ -7,8 +7,10 @@ import {
   type EntityKind,
   type EntityProvider,
   type EntityRecord,
+  type FaqEntry,
 } from '@erp-intent/core';
 import { CustomersStore, ProductsStore } from './catalog/index.js';
+import { DEMO_ERP_FAQS } from './faqs.js';
 import { DEMO_ERP_AMBIGUITY_RULES, DEMO_ERP_MOCK_RULES } from './mock-rules.js';
 import {
   PurchasesService,
@@ -51,6 +53,7 @@ export interface DemoErp {
   readonly handler: ActionHandler;
   readonly mockRules: readonly MockActionRule[];
   readonly mockAmbiguityRules: readonly MockAmbiguityRule[];
+  readonly faqs: readonly FaqEntry[];
   reset(): void;
 }
 
@@ -148,6 +151,7 @@ export function createDemoErp(): DemoErp {
     handler,
     mockRules: DEMO_ERP_MOCK_RULES,
     mockAmbiguityRules: DEMO_ERP_AMBIGUITY_RULES,
+    faqs: DEMO_ERP_FAQS,
     reset(): void {
       products.reset();
       customers.reset();

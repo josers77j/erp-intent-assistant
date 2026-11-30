@@ -106,7 +106,10 @@ export class OpenAICompatibleModelAdapter implements ModelAdapter {
       this.apiKey = options.apiKey.trim();
     }
     this.responseFormat = options.responseFormat ?? 'json_schema';
-    this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
+    this.fetchImpl =
+      options.fetchImpl ??
+      ((...args: Parameters<typeof fetch>): ReturnType<typeof fetch> =>
+        globalThis.fetch(...args));
   }
 
   async extract(request: ExtractionRequest, signal?: AbortSignal): Promise<ExtractionResponse> {

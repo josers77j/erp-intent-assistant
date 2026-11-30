@@ -35,6 +35,8 @@ describe('model prompt and wire normalization', () => {
     });
     expect(editPrompt).toContain('ActiveDraft:');
     expect(editPrompt).toContain('edit_draft');
+    expect(editPrompt).toContain('synonyms');
+    expect(editPrompt).toContain('minor spelling or typing mistakes');
   });
 
   it('normalizes array-encoded fields and strips null optional properties before parseModelExtraction', () => {

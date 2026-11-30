@@ -3,12 +3,14 @@ import type {
   AnyActionSchema,
   ConditionalRule,
   DraftRecord,
+  FieldSpec,
   QuickValue,
 } from '../../schema/types.js';
 
 export interface FieldIssue {
   readonly field: string;
   readonly message: string;
+  readonly example?: string;
 }
 
 export interface DraftEvaluation {
@@ -36,14 +38,67 @@ function isQuickValue(value: unknown): value is QuickValue {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
 
-function mapIssueMessage(issue: { readonly code: string; readonly format?: string }): string {
-  if (issue.code === 'invalid_format' && issue.format === 'email') {
-    return messages.validationInvalidEmail;
+function resolveIssueDetails(
+  issue: { readonly code: string; readonly format?: string },
+  field: FieldSpec<DraftRecord> | undefined,
+): { readonly message: string; readonly example?: string } {
+  if ((issue.code === 'invalid_format' && issue.format === 'email') || field?.type === 'email') {
+    return {
+      message: messages.validationInvalidEmail,
+      example: field?.example ?? 'nombre@empresa.com',
+    };
+  }
+  if (field?.type === 'enum') {
+    const enumExample =
+      field.example ??
+      (field.enumValues !== undefined && field.enumValues.length > 0
+        ? field.enumValues.map((option) => option.label).join(', ')
+        : undefined);
+    return {
+      message: messages.validationInvalidEnum,
+      ...(enumExample !== undefined ? { example: enumExample } : {}),
+    };
+  }
+  if (field?.type === 'boolean') {
+    return {
+      message: messages.validationInvalidBoolean,
+      example: field.example ?? 'Sí o No',
+    };
+  }
+  if (field?.type === 'number') {
+    return {
+      message: messages.validationInvalidNumber,
+      example: field.example ?? '10',
+    };
+  }
+  if (field?.type === 'date') {
+    return {
+      message: messages.validationInvalidDate,
+      example: field.example ?? '15/05/2026 o 2026-05-15',
+    };
+  }
+  if (field?.type === 'dateRange') {
+    return {
+      message: messages.validationInvalidDateRange,
+      example: field.example ?? 'mayo 2026 o del 01/05/2026 al 31/05/2026',
+    };
+  }
+  if (field?.type === 'lineItems') {
+    return {
+      message: messages.validationInvalidLineItems,
+      example: field.example ?? '2 termos y 1 filtro',
+    };
   }
   if (issue.code === 'too_small') {
-    return messages.validationRequired;
+    return {
+      message: messages.validationRequired,
+      ...(field?.example !== undefined ? { example: field.example } : {}),
+    };
   }
-  return messages.validationInvalidValue;
+  return {
+    message: messages.validationInvalidValue,
+    ...(field?.example !== undefined ? { example: field.example } : {}),
+  };
 }
 
 export function evaluateDraft(
@@ -80,6 +135,7 @@ export function evaluateDraft(
     (key) => key !== pendingRule?.field && isMissingValue(values[key]),
   );
 
+  const fieldByKey = new Map(schema.fields.map((field) => [field.key, field]));
   const parsed = schema.draftSchema.safeParse(values);
   const invalidFields: FieldIssue[] = [];
   const seenInvalid = new Set<string>();
@@ -95,11 +151,14 @@ export function evaluateDraft(
       }
       seenInvalid.add(fieldKey);
       const format = 'format' in issue && typeof issue.format === 'string' ? issue.format : undefined;
+      const details = resolveIssueDetails(
+        format !== undefined ? { code: issue.code, format } : { code: issue.code },
+        fieldByKey.get(fieldKey),
+      );
       invalidFields.push({
         field: fieldKey,
-        message: mapIssueMessage(
-          format !== undefined ? { code: issue.code, format } : { code: issue.code },
-        ),
+        message: details.message,
+        ...(details.example !== undefined ? { example: details.example } : {}),
       });
     }
   }
