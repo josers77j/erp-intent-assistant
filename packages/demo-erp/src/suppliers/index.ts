@@ -1,1 +1,3 @@
-export const SUPPLIERS_MODULE = 'suppliers' as const;
+export * from './suppliers.schema.js';
+export * from './suppliers.store.js';
+export * from './suppliers.service.js';

@@ -1,1 +1,2 @@
-export const REPORTS_MODULE = 'reports' as const;
+export * from './reports.schema.js';
+export * from './reports.service.js';

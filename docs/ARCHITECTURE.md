@@ -52,3 +52,6 @@ erp-intent-assistant/
   - Quick replies (`choice`), manual edits (`edit`), confirmations (`confirm`), and `discard` never call the model or spend credits.
 - **Offline Mock Adapter (`packages/adapters/mock`, Phase 4):**
   - `MockModelAdapter` extracts structured fields, entity mentions, and time expressions from configurable Spanish action and ambiguity rules without an API key.
+- **Simulated In-Memory ERP (`packages/demo-erp`, Phase 5):**
+  - `createDemoErp()` wires in-memory stores and permission-guarded services (`assertActionAccess` -> `403`) across 5 modules (`users`, `suppliers`, `sales`, `purchases`, `reports`), plus seeded ambiguous entities (`Ana Martínez` vs `Ana Distribuciones`, `FIL-001` vs `FIL-002`).
+  - Exposes live `EntityProvider`, `ActionHandler`, `DEMO_ERP_MOCK_RULES`, `TabularReport` contract (`columns`, `rows`, `assumptions`, `summary`), and `exportReportToJson()`.

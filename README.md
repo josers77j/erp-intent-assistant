@@ -51,12 +51,12 @@ For local development, the Angular app serves on `http://localhost:4300` (`pnpm 
 2. `core`: `ActionSchema` registry, `AccessPolicy`, `UsageMeter`, Spanish messages (done)
 3. `core/engine`: validation, deterministic date resolution, entity disambiguation, draft editing (done)
 4. `adapter-mock` + `AssistantEngine` orchestrator (first end-to-end offline flow) (done)
-5. `demo-erp`: 5 in-memory ERP modules with seeded ambiguous cases, tabular report contract (columns, rows, applied assumptions) + JSON export
+5. `demo-erp`: 5 in-memory ERP modules with seeded ambiguous cases, tabular report contract (columns, rows, applied assumptions) + JSON export (done)
 6. Real adapters: `adapter-gemini` and `adapter-openai-compatible` (contract-tested offline)
-7. `apps/web`: Angular 21 assistant chat, dynamic draft form, editable chips, Access Lab, metering panel, sanitized Markdown rendering for assistant messages; report download menu (Excel/PDF/JSON, user picks one or several, generated in-browser, lazy-loaded) via `@erp-intent/report-export` (`exceljs` + `jsPDF`/`jspdf-autotable`); composer textarea auto-grows up to 4 lines then scrolls, ⌘/Ctrl+Enter sends (Enter = newline)
-8. Optional voice input (Web Speech API with explicit privacy notice)
+7. `apps/web`: Angular 21 assistant chat, dynamic draft form, editable chips, Access Lab, metering panel, sanitized Markdown rendering for assistant messages; report download menu (Excel/PDF/JSON, user picks one or several, generated in-browser, lazy-loaded) via `@erp-intent/report-export` (`exceljs` + `jsPDF`/`jspdf-autotable`); composer textarea auto-grows up to 4 lines with hidden scrollbar and no consecutive blank lines on `Enter` (`⌘/Ctrl+Enter` sends)
+8. Optional speech-to-text voice input (omitted for now)
 9. `apps/api`: NestJS 11 stateless `POST /assistant/extract` proxy
-10. Final architecture/porting docs (`PORTING-TO-TREGRA.md`) and demo walkthrough
+10. Final open-source documentation, troubleshooting/decisions log, and demo walkthrough
 
 ## License
 
